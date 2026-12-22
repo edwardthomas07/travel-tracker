@@ -352,10 +352,10 @@ function drawCustomise(){
   ${s.fields.map((f,i)=>`<div class="stat"><input id="fn${i}" data-fn="${i}" aria-label="Field name" maxlength="40" value="${esc(f.n)}"><select id="ft${i}" data-ft="${i}" aria-label="Field type" style="width:auto">${[['text','Text'],['number','Number'],['date','Date'],['check','Yes or no']].map(([v,n])=>`<option value="${v}"${f.t===v?' selected':''}>${n}</option>`).join('')}</select><button type="button" class="x" data-fd="${i}" aria-label="Delete ${esc(f.n)}">${X}</button></div>`).join('')}<button type="button" class="btn" id="fadd" style="margin-top:12px">Add a field</button></div>
   <div class="set"><h2>Stats page</h2>${s.cards.map((c,i)=>`<div class="opt"><label for="k-${c}" style="flex:1">${CARDS[c]}</label>${mv(i)}<input type="checkbox" id="k-${c}" data-k="${c}"${s.hidden.includes(c)?'':' checked'}></div>`).join('')}</div>
   <div class="set"><h2>Passport name</h2><input id="o-name" maxlength="40" aria-label="Passport name" placeholder="Shown on your passport and shared picture" value="${esc(s.name)}"></div>
-  ${appCard()}<div class="set"><h2>Your data</h2><p id="sy">${savedText()}</p><div class="row"><button type="button" class="btn" id="bx">Save a backup</button><button type="button" class="btn" id="bi">Restore a backup</button><button type="button" class="btn" id="br">Reset customisation</button><button type="button" class="btn warn" id="bw">Clear all places</button></div></div>
+  ${syncCard()}${appCard()}<div class="set"><h2>Your data</h2><p id="sy">${savedText()}</p><div class="row"><button type="button" class="btn" id="bx">Save a backup</button><button type="button" class="btn" id="bi">Restore a backup</button><button type="button" class="btn" id="br">Reset customisation</button><button type="button" class="btn warn" id="bw">Clear all places</button></div></div>
   <div class="row"><claude-share></claude-share></div>
   <p style="color:var(--soft);font-size:14px;margin-top:20px">Map data from Natural Earth. Borders and names follow that dataset and are not a political statement. Flags from flag-icons.</p>`;
-  const el=$('#v-customise');el.scrollTop=keepY;
+  const el=$('#v-customise');el.scrollTop=keepY;wireSync();
   const st=()=>S().statuses.map(x=>({...x})),fl=()=>S().fields.map(x=>({...x}));
   $$('[data-th]',el).forEach(b=>b.onclick=()=>Store.set({theme:b.dataset.th,...(b.dataset.th==='custom'&&!s.custom?{custom:cu}:{})}));
   $$('[data-cu]',el).forEach(n=>n.onchange=()=>Store.set({custom:{...S().custom,[n.dataset.cu]:n.value}}));
@@ -399,8 +399,8 @@ const OWN=window.top===window&&!window.claude;
 // The phone's own back button or swipe steps out of a panel, then to the map, before leaving the app.
 let held=false,skip=false,tq=0;
 const inside=()=>dlg.open||!!cur||view!=='map';
-function trail(){if(!OWN)return;clearTimeout(tq);tq=setTimeout(()=>{if(skip)return;if(inside()&&!held){held=true;history.pushState(null,'','#'+view)}else if(!inside()&&held){held=false;skip=true;history.back()}},0)}
-if(OWN)addEventListener('popstate',()=>{if(!skip&&!held)return; // a link to a tab, handled by hashchange
+function trail(){if(!OWN)return;clearTimeout(tq);tq=setTimeout(()=>{if(skip)return;if(inside()&&!held){held=true;history.replaceState({base:1},'',location.hash||'#map');history.pushState(null,'','#'+view)}else if(!inside()&&held){held=false;skip=true;history.back()}},0)}
+if(OWN)addEventListener('popstate',e=>{if(!skip&&!(held&&e.state?.base))return; // a link to a tab, handled by hashchange
   history.replaceState(null,'','#'+view);if(skip){skip=false;return trail()}held=false;if(dlg.open)dlg.close();else if(cur)back();else if(pl.from&&view==='places')$('#pb').click();else if(view!=='map')go('map');trail()});
 let prompt_=null,offline=false;const installed=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
 if(OWN&&'serviceWorker'in navigator){
@@ -411,14 +411,24 @@ if(OWN&&'serviceWorker'in navigator){
   navigator.storage?.persist?.().catch(()=>{}); // ask the browser not to clear saved places
 }
 const appCard=()=>{if(!OWN)return'';const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-  return`<div class="set"><h2>Offline app</h2><p id="offs">${offline?'Ready. The whole app is stored on this device and opens without a connection.':'Storing the app on this device. Keep it open for a moment while connected.'}</p>${installed()?'':prompt_?'<button type="button" class="btn main" id="inst">Install app</button>':`<p>${ios?'To install it, open this page in Safari, tap Share, then Add to Home Screen. Do this before adding places, because the installed app keeps its own data.':'To install it, open your browser menu and choose Install app or Add to Home screen.'}</p>`}<p>Coming from the version inside Claude? Save a backup there, then restore it here.</p></div>`};
-const savedText=()=>{if(!OWN)return SYNC[Store.sync()];let d;try{d=localStorage.getItem('stamped.backup')}catch{}return`Saved on this device only, so keep a backup. ${d?'Last backup: '+new Date(+d).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+'.':'You have not saved one here yet.'}`};
+  return`<div class="set"><h2>Offline app</h2><p id="offs">${offline?'Ready. The whole app is stored on this device and opens without a connection.':'Storing the app on this device. Keep it open for a moment while connected.'}</p>${installed()?'':prompt_?'<button type="button" class="btn main" id="inst">Install app</button>':`<p>${ios?'To install it, open this page in Safari, tap Share, then Add to Home Screen. Do this before adding places, because the installed app keeps its own data.':'To install it, open your browser menu and choose Install app or Add to Home screen.'}</p>`}<p>Coming from the version inside Claude? It does not sync with this app. Save a backup there, then restore it here.</p></div>`};
+const LINK={connecting:'Connecting',saving:'Saving your changes',synced:'Up to date on all your signed-in devices',offline:'Offline. Changes are kept here and sync when you are back online',error:'Not syncing. Your changes are safe on this device. Close and reopen the app to try again',local:''};
+const syncCard=()=>{const st=Cloud.state();if(!OWN||st==='off')return'';
+  return`<div class="set" id="sync"><h2>Sync</h2>${st==='loading'?'<p>Loading</p>':st==='failed'?'<p>Sync could not load. Open the app again while connected.</p>':st==='in'?`<p id="sl">${LINK[Store.sync()]}</p><p>Signed in as ${esc(Cloud.email())}</p><button type="button" class="btn" id="so">Sign out</button>`
+  :`<p>Sign in on each device to keep your places the same on all of them. Everything still works without signing in.</p><form id="sf"><label for="se">Email</label><input id="se" type="email" autocomplete="username" autocapitalize="none" required><label for="sp">Password</label><input id="sp" type="password" autocomplete="current-password" required><p id="sw" role="alert"></p><div class="row"><button class="btn main" id="sgo">Sign in</button><button type="button" class="link" id="sfp">Forgot password</button></div></form>`}</div>`};
+function wireSync(){
+  if($('#so'))$('#so').onclick=async()=>{const m=await Cloud.signOut();toast(m||'Signed out. Your places stay on this device')};
+  const f=$('#sf');if(!f)return;const say=m=>{if($('#sw'))$('#sw').textContent=m};
+  f.onsubmit=async e=>{e.preventDefault();$('#sgo').disabled=true;say('Signing in');const m=await Cloud.signIn($('#se').value.trim(),$('#sp').value);if($('#sgo'))$('#sgo').disabled=false;say(m)};
+  $('#sfp').onclick=async()=>{const e=$('#se').value.trim();if(!e)return say('Enter your email first.');say(await Cloud.reset(e)||'If that account exists, a reset email is on its way.')};
+}
+const savedText=()=>{if(OWN&&Cloud.state()==='in')return'Saved on this device and in your Firebase project. A backup file is still a good spare copy.';if(!OWN)return SYNC[Store.sync()];let d;try{d=localStorage.getItem('stamped.backup')}catch{}return`Saved on this device only, so keep a backup. ${d?'Last backup: '+new Date(+d).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})+'.':'You have not saved one here yet.'}`};
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(DRAW[h]&&h!==view)go(h)});
 const typing=r=>{const a=document.activeElement;return a&&r.contains(a)&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&!/checkbox|color/.test(a.type)};
 let split=null,lastSheet='';
 function refresh(why,key){
   if(!ready)return;
-  if(why==='sync'){const y=$('#sy');if(y)y.textContent=savedText();if(Store.sync()==='error')toast('Saved on this device, but not syncing. Reload to try again');return}
+  if(why==='sync'){const y=$('#sy');if(y)y.textContent=savedText();const l=$('#sl');if(l)l.textContent=LINK[Store.sync()];if(Store.sync()==='error')toast('Saved on this device, but not syncing. Reload to try again');return}
   paintTheme();const s=S();
   if(split!==s.splitUK){split=s.splitUK;map.data(mapFeats(),borders(),landRest)}
   setCache=null;if(view==='map')drawMap();
@@ -445,6 +455,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&cur&&!dlg.open)back();if(e.k
   feats.sort((a,b)=>C[b.id].a-C[a.id].a);
   split=S().splitUK;const st=S();map.view=st.view;map.projName=st.projection;map.data(mapFeats(),borders(),landRest);map.setView(S().view,S().projection);
   $('#load').hidden=true;ready=true;go(view,true);
+  Cloud.start(()=>{if(view==='customise')drawCustomise()});
   get('data/flags.webp','blob').then(async b=>{document.documentElement.style.setProperty('--flags',`url(${URL.createObjectURL(b)})`);flagsImg=await createImageBitmap(b)}).catch(()=>{});
   document.fonts?.ready.then(()=>{for(const f of map.f)f.tw=undefined;map.draw()});
 })();

@@ -8,7 +8,11 @@ A travel tracker with an interactive map and globe. Plain HTML, CSS and JavaScri
 
 ## Offline app
 
-Served from any static HTTPS site, such as GitHub Pages (Settings, Pages, deploy from the `main` branch, root folder), it installs to a phone's home screen and works offline through `sw.js`. Places are saved on that device only and are never uploaded; use Save a backup and Restore a backup to move them.
+Served from any static HTTPS site, such as GitHub Pages (Settings, Pages, deploy from the `main` branch, root folder), it installs to a phone's home screen and works offline through `sw.js`. Places are saved on that device only, unless sync is set up.
+
+## Sync
+
+Optional, through your own Firebase project (`js/cloud.js`). Put its web settings in `js/firebase-config.js` and publish `firestore.rules` in Firestore. Each account can reach only its own places. With `FIREBASE=null`, sync is off and nothing is uploaded.
 
 After changing any file, raise `V` in `sw.js` so installed copies update.
 
