@@ -1,0 +1,5 @@
+/* Keeps the whole app on the device so it opens without a connection. Raise V after any change. */
+const V='stamped-7',A=['./','index.html','css/app.css','js/store.js','js/map.js','js/app.js','vendor/d3.min.js','vendor/topojson-client.min.js','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png','fonts/overpass-latin-wght-normal.woff2','fonts/overpass-latin-ext-wght-normal.woff2','data/world.json','data/countries.json','data/cities.json','data/flags.webp',...['africa','antarctica','asia','europe','north-america','oceania','south-america'].map(c=>`data/regions-${c}.json`)];
+self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(A.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting())));
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',e=>{if(e.request.method==='GET'&&e.request.url.startsWith(self.registration.scope))e.respondWith(caches.match(e.request,{ignoreSearch:true}).then(r=>r||(e.request.mode==='navigate'?caches.match('index.html'):null)||fetch(e.request)))});
